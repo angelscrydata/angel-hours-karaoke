@@ -214,7 +214,7 @@ function renderNow() {
 // ---------- songs-sung counter (ticks up each time a song starts playing) ----------
 let counter = 0;
 let sessionCount = 0;
-// Session count (since the server started): the big "songs sung" box. Lifetime: small line under it, ticker, TV.
+// Session count (since the server started): the big "songs sung" box and the TV. Lifetime: small line under it, ticker.
 function showCounter(n, session = sessionCount) {
   counter = n;
   sessionCount = session;
@@ -223,7 +223,7 @@ function showCounter(n, session = sessionCount) {
   $('lifetimeCounter').textContent = n;                                // small line under it: all time
   const bit = `~*~ welcome 2 my karaoke page ~*~ u r visitor #${padded} ~*~ no skipping ur friends' songs `;
   $('ticker').textContent = (bit + bit + bit + bit) + '~*~\u00a0';
-  send({ type: 'counter', value: n });
+  send({ type: 'counter', value: session });
 }
 async function loadCounter() {
   try { const d = await (await fetch('/api/counter')).json(); showCounter(d.count, d.session ?? 0); } catch { showCounter(counter); }
@@ -276,7 +276,7 @@ chan.onmessage = ({ data: m }) => {
       // TV just opened or reloaded: bring it up to date.
       tv.lastSeen = Date.now();
       send({ type: 'volume', value: state.musicVol });
-      send({ type: 'counter', value: counter });
+      send({ type: 'counter', value: sessionCount });
       send({ type: 'output', deviceId: audioOutput() });
       if (state.current) sendCurrent();
       else send({ type: 'upnext', title: upNext() });
