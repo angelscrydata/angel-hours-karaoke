@@ -1,9 +1,9 @@
-// Microphone passthrough: mic -> volume -> (dry + reverb + echo) -> soft clipper -> speakers.
+// Microphone passthrough: mic -> autotune -> volume -> (dry + reverb + echo) -> soft clipper -> speakers.
 // Runs in the control panel window. Uses the Web Audio API with low-latency settings.
 (() => {
   const $ = (id) => document.getElementById(id);
   const KEY = 'karaoke-mic-v1';
-  const prefs = { input: '', output: '', vol: 100, reverb: 30, echo: 10 };
+  const prefs = { input: '', output: '', vol: 100, reverb: 30, echo: 10, autotune: false };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
   const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch {} };
 
@@ -55,6 +55,13 @@
     });
     ctx = new AudioContext({ latencyHint: 0 });
     const src = ctx.createMediaStreamSource(stream);
+    // Autotune sits first so the effects work on the tuned voice. Always in the chain; "off" = passthrough.
+    let tune = null;
+    try {
+      await ctx.audioWorklet.addModule('autotune-worklet.js');
+      tune = new AudioWorkletNode(ctx, 'autotune', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
+      tune.port.onmessage = (e) => showNote(e.data.note);
+    } catch (e) { console.warn('autotune unavailable', e); }
     const input = ctx.createGain();
     const master = ctx.createGain();
     const convolver = ctx.createConvolver();
@@ -70,15 +77,16 @@
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
 
-    src.connect(input);
+    if (tune) src.connect(tune).connect(input); else src.connect(input);
     input.connect(analyser);
     input.connect(master);                                   // dry
     input.connect(convolver).connect(wet).connect(master);   // reverb
     input.connect(delay); delay.connect(feedback).connect(delay); delay.connect(echo).connect(master); // echo
     master.connect(limiter).connect(ctx.destination);
 
-    nodes = { input, wet, echo, feedback, analyser };
+    nodes = { input, wet, echo, feedback, analyser, tune };
     applyLevels();
+    applyAutotune();
     await setOutput(prefs.output);
     await ctx.resume();
     meter();
@@ -96,12 +104,30 @@
     $('micToggle').textContent = 'turn mic OFF';
   }
 
+  // ---- autotune toggle ----
+  const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  function showNote(n) {
+    $('autotuneNote').textContent = !prefs.autotune || !ctx ? ''
+      : n >= 0 ? `♪ ${NOTES[n % 12]}${Math.floor(n / 12) - 1}` : '♪ …';
+  }
+  function applyAutotune() {
+    const btn = $('autotuneToggle');
+    btn.textContent = prefs.autotune ? '✧ autotune ON ✧' : 'autotune OFF';
+    btn.classList.toggle('lit', prefs.autotune);
+    btn.setAttribute('aria-pressed', String(prefs.autotune));
+    nodes?.tune?.port.postMessage({ on: prefs.autotune });
+    showNote(-1);
+  }
+  $('autotuneToggle').addEventListener('click', () => { prefs.autotune = !prefs.autotune; savePrefs(); applyAutotune(); });
+  applyAutotune();
+
   function stop() {
     cancelAnimationFrame(meterRaf);
     stream?.getTracks().forEach((t) => t.stop());
     ctx?.close();
     ctx = stream = nodes = null;
     setMeter(0);
+    showNote(-1);
     $('micToggle').textContent = 'turn mic ON';
     $('micInfo').textContent = '';
   }

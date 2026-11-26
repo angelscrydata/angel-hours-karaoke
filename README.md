@@ -40,6 +40,8 @@ won't embed download automatically. No API keys, no accounts, no ads. Styled lik
 - ✦ **Play anything.** Big karaoke channels (Sing King, KaraFun, karaoke SESH, …) block YouTube's embedded player,
   so those songs download in 720p in the background as soon as you queue them.
 - ✦ **Your mic through the speakers**, with volume, reverb (cathedral) and echo echo echo.
+- ✦ **Autotune**, one button, cranked all the way up: every note snaps to the nearest key instantly, for that
+  robot-pop-star sound. Not subtle. Not meant to be.
 - ✦ **A TV window** with "up next" cards between songs and a banner with the song title.
 - ✦ **A fake visitor counter** ("u r visitor #000012") that actually counts songs sung.
 - ✦ **Your own title**: it was made for Maren's 28th birthday, and you can rename it for yours.
@@ -93,7 +95,7 @@ If it ever doesn't start, the details are in `~/Library/Logs/angel-hours-karaoke
 2. Click **open TV window**, drag that window onto the TV, then **click it once**. The click lets songs play with
    sound and goes full screen. Press **F** or double-click to toggle full screen.
 3. Plug in a mic (wired USB or an audio interface is best). Click **turn mic ON**, pick it under *input*,
-   and set *mic volume*, *reverb* and *echo*.
+   and set *mic volume*, *reverb* and *echo*. Hit **autotune** if you're feeling 2009.
 4. Search, then hit **+ queue** or **play NOW**. Sing.
 
 Shortcuts on the control panel: **Space** plays/pauses, **N** skips.
@@ -145,6 +147,7 @@ The big "songs sung" box counts this session only (songs since you last started 
 | `server.py` | Local web server: YouTube search, embed check, background downloads, video serving, song counter, title setting |
 | `static/index.html`, `static/app.js` | Control panel: search, queue, transport controls |
 | `static/mic.js` | Microphone passthrough with reverb, echo and a limiter (Web Audio) |
+| `static/autotune-worklet.js` | Hard autotune: pitch detection (YIN) and a pitch shifter that snaps to the nearest note |
 | `static/tv.html`, `static/tv.js` | TV window: YouTube embed or downloaded video, full screen |
 | `static/style.css`, `static/img/` | The "angel hours" look, shared by both windows |
 | `run.sh` | Sets up `.venv` on first run and starts the server |
