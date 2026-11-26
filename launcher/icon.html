@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- The app icon. launcher/make-app.sh renders this to a 1024×1024 PNG with headless Chrome
+     (transparent corners), then turns it into launcher/AHK.icns. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Jacquard+24&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1024px; height: 1024px; background: transparent; overflow: hidden; }
+  /* macOS icon grid: an 824px rounded tile centered in the 1024 canvas */
+  .tile {
+    position: absolute; left: 100px; top: 100px; width: 824px; height: 824px; border-radius: 185px; overflow: hidden;
+    background-color: #c4bae3;
+    background-image:
+      radial-gradient(circle at 50% 46%, rgba(255,255,255,.95) 0, rgba(255,255,255,0) 58%),
+      radial-gradient(#ffffff 3px, transparent 4.5px),
+      radial-gradient(#efe9ff 2px, transparent 3.5px);
+    background-size: auto, 64px 64px, 41px 41px;
+    background-position: 0 0, 0 0, 20px 29px;
+    box-shadow: inset 0 0 0 10px rgba(255,255,255,.55), inset 0 -24px 60px rgba(76,55,140,.25);
+  }
+  /* the halo: a tilted glowing gold ring around the h's tall stem. Two copies of the same ring:
+     the back one sits behind the letters, the front one (lower half only) in front of them,
+     so the stem looks like it passes through the ring. */
+  .halo {
+    position: absolute; left: 262px; top: 222px; width: 214px; height: 66px;
+    border-radius: 50%;
+    border: 18px solid #ffde7a;
+    box-shadow: 0 0 12px 3px #fff3c4, 0 0 44px 14px rgba(255, 205, 100, .7), inset 0 0 12px 3px #fff3c4;
+    transform: rotate(-9deg);
+  }
+  .halo.back { z-index: 0; }
+  .halo.front { z-index: 3; clip-path: inset(50% -90px -90px -90px); }
+  .word.back { z-index: 1; }
+  .word.front { z-index: 2; }
+  .halo::after { /* bright highlight along the front of the ring */
+    content: ""; position: absolute; inset: -26px; border-radius: 50%;
+    border-bottom: 10px solid rgba(255,255,255,.95); filter: blur(2px);
+  }
+  .word { position: absolute; left: 0; right: 0; top: 150px; text-align: center;
+    font-family: "Jacquard 24", serif; font-size: 520px; line-height: 1; letter-spacing: 0; }
+  /* back copy: the title's dark outline + lavender drop shadow */
+  .word.back { color: #241b3a;
+    text-shadow: -9px -9px 0 #241b3a, 9px -9px 0 #241b3a, -9px 9px 0 #241b3a, 9px 9px 0 #241b3a,
+      0 -9px 0 #241b3a, 0 9px 0 #241b3a, -9px 0 0 #241b3a, 9px 0 0 #241b3a,
+      24px 24px 0 #8a7ddb, 0 0 70px #ffffff; }
+  /* front copy: glitter fill (sparkle dots over a pearly pink-lilac-white gradient) */
+  .word.front { color: transparent; -webkit-background-clip: text; background-clip: text;
+    /* glitter: several dot layers on co-prime tile sizes so they never line up into a grid */
+    background-image:
+      radial-gradient(circle at 30% 40%, #ffffff 3.5px, transparent 5px),
+      radial-gradient(circle at 70% 20%, #fff3c4 2.5px, transparent 4px),
+      radial-gradient(circle at 20% 80%, #ffc2ea 3px, transparent 4.5px),
+      radial-gradient(circle at 60% 65%, #ffffff 1.8px, transparent 3px),
+      radial-gradient(circle at 85% 50%, #c9b8ff 2.5px, transparent 4px),
+      radial-gradient(circle at 45% 10%, rgba(255,255,255,.9) 1.2px, transparent 2.2px),
+      linear-gradient(160deg, #ffffff 0%, #efe6ff 25%, #ffd3ef 50%, #d6c8ff 72%, #fff2fb 100%);
+    background-size: 37px 41px, 53px 47px, 43px 59px, 23px 29px, 61px 31px, 17px 19px, 100% 100%; }
+  .spark { position: absolute; color: #fff; line-height: 1;
+    text-shadow: 0 0 18px #fff, 0 0 4px #8a7ddb, 0 0 40px rgba(255, 214, 120, .8); }
+</style>
+</head>
+<body>
+  <div class="tile">
+    <div class="halo back"></div>
+    <div class="word back" aria-hidden="true">ahk</div>
+    <div class="word front">ahk</div>
+    <div class="halo front"></div>
+    <span class="spark" style="left: 80px; top: 90px; font-size: 100px">✦</span>
+    <span class="spark" style="left: 200px; top: 230px; font-size: 54px">✧</span>
+    <span class="spark" style="left: 120px; bottom: 110px; font-size: 64px">✧</span>
+    <span class="spark" style="right: 70px; bottom: 70px; font-size: 110px">✦</span>
+  </div>
+</body>
+</html>

@@ -68,6 +68,25 @@ Want your own title?
 ./run.sh --title "Jo's Karaoke Night"
 ```
 
+### ✧ or click a glittery icon
+
+<img src="launcher/preview.png" alt="The app icon: a glittery lowercase ahk in pixel blackletter with a golden halo around the h, on a lavender starfield" width="128" align="right">
+
+Make a desktop app with a glittery **ahk** icon (halo included) that starts everything with one click. Run
+`./run.sh` once first so the setup is done, then:
+
+```bash
+./launcher/make-app.sh
+```
+
+It puts **angel hours karaoke** on your Desktop. Clicking it starts the server in the background if it isn't
+already running, then opens the control panel. Add `--title "Jo's Karaoke Night"` to bake in your own title, or
+`--dest /Applications` to put it somewhere else. If you move this folder, run the script again.
+
+The first click may ask to let the app access your Documents folder (or wherever this folder lives): allow it.
+Because the server runs in the background, Ctrl+C won't stop it; quit it with `pkill -f server.py`.
+If it ever doesn't start, the details are in `~/Library/Logs/angel-hours-karaoke.log`.
+
 ## ✧ set up the party
 
 1. Plug the Mac into the TV with HDMI and use it as an **extended** display (not mirrored).
@@ -129,6 +148,7 @@ The big "songs sung" box counts this session only (songs since you last started 
 | `static/tv.html`, `static/tv.js` | TV window: YouTube embed or downloaded video, full screen |
 | `static/style.css`, `static/img/` | The "angel hours" look, shared by both windows |
 | `run.sh` | Sets up `.venv` on first run and starts the server |
+| `launcher/` | The desktop app: `make-app.sh` builds it; `icon.html` + `render-icon.mjs` draw the ahk icon (`AHK.icns`) |
 
 The control panel and TV window talk to each other through a browser `BroadcastChannel`, so both must be open in
 the same browser.
