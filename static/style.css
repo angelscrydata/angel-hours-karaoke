@@ -133,18 +133,6 @@ input[type=range] { accent-color: var(--accent); width: 100%; display: block; }
 #micMeterOn.hot { color: #c0261b; }
 #micMeterOff { color: #b9b0d8; }
 
-/* autotune: a hammy glowing toggle */
-.autotune-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-#autotuneToggle.lit {
-  border-style: inset; color: #241b3a; text-shadow: 0 0 6px #fff, 0 0 2px #fff;
-  background: linear-gradient(90deg, #ff9ad5, #c9b8ff, #8fe3ff, #ffe68f, #ff9ad5);
-  background-size: 300% 100%; animation: autotune-shimmer 1.6s linear infinite;
-  box-shadow: 0 0 10px #c9b8ff;
-}
-@keyframes autotune-shimmer { to { background-position: 300% 0; } }
-@media (prefers-reduced-motion: reduce) { #autotuneToggle.lit { animation: none; } }
-.autotune-note { font: 700 17px var(--mono); color: #3d2f8a; }
-
 .footer { text-align: center; font-size: 14px; font-style: italic; }
 
 .toast {
