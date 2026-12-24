@@ -57,11 +57,16 @@ HAVE_FFMPEG = shutil.which("ffmpeg") is not None
 if not HAVE_FFMPEG:  # can't merge separate video+audio streams; use single-file formats
     DOWNLOAD_FORMAT = "b[height<=720][ext=mp4]/b[ext=mp4]/b"
 
+# YouTube now makes downloaders solve a JavaScript challenge; without a JS runtime its video
+# servers answer 403 Forbidden. yt-dlp only looks for deno by default, so also allow Node.
+JS_RUNTIMES = {name: {"path": shutil.which(name)} for name in ("deno", "node", "bun") if shutil.which(name)}
+YDL_BASE = {"js_runtimes": JS_RUNTIMES} if JS_RUNTIMES else {}
+
 
 # ---------------------------------------------------------------- search
 @lru_cache(maxsize=256)
 def search_youtube(query: str, n: int) -> tuple:
-    opts = {"extract_flat": True, "quiet": True, "no_warnings": True, "skip_download": True}
+    opts = {**YDL_BASE, "extract_flat": True, "quiet": True, "no_warnings": True, "skip_download": True}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(f"ytsearch{n}:{query}", download=False)
     results = []
@@ -124,6 +129,7 @@ def _download(video_id: str):
             job["_second_stream"] = True
 
     opts = {
+        **YDL_BASE,
         "format": DOWNLOAD_FORMAT,
         "merge_output_format": "mp4",
         "outtmpl": str(CACHE_DIR / "%(id)s.%(ext)s"),
@@ -156,6 +162,8 @@ def friendly_error(msg: str) -> str:
         return "YouTube says this video isn't available (blocked here, private or removed)"
     if "sign in" in low or "age" in low:
         return "YouTube wants a sign-in for this one (age-restricted)"
+    if "403" in low or "forbidden" in low:
+        return "YouTube refused the download. Quit the karaoke app, run ./run.sh --update in Terminal, then start it again"
     return re.sub(r"^ERROR:\s*(\[\w+\]\s*[\w-]+:\s*)?", "", first)[:200]
 
 

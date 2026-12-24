@@ -14,8 +14,9 @@ fi
 
 if [ "${1:-}" = "--update" ] || [ -n "${NEED_INSTALL:-}" ]; then
   [ "${1:-}" = "--update" ] && shift
-  if command -v uv >/dev/null; then uv pip install -q -U --python .venv/bin/python yt-dlp
-  else .venv/bin/python -m pip install -q -U yt-dlp; fi
+  # [default] adds yt-dlp-ejs, which solves YouTube's JavaScript challenge (with Node or Deno).
+  if command -v uv >/dev/null; then uv pip install -q -U --python .venv/bin/python "yt-dlp[default]"
+  else .venv/bin/python -m pip install -q -U "yt-dlp[default]"; fi
 fi
 
 exec .venv/bin/python server.py "$@"
