@@ -11,6 +11,9 @@ Serves the web UI from ./static plus a small API:
     GET /media/<videoId>.mp4              a downloaded video (supports seeking)
     GET /api/counter, POST /api/counter   read / bump the songs-played counter: {"count": lifetime
                                           (data/counter.json), "session": since this server started}
+    POST /api/ping?page=<id>, /api/bye?page=<id>
+        Open pages check in every 20 s and say bye when closed. With --exit-when-closed (the desktop
+        app uses it) the server stops itself once no karaoke page is open.
 
 Run with:  ./run.sh   (or .venv/bin/python server.py)
            ./run.sh --title "Jo's Karaoke Night"   (change the title on both screens)
@@ -226,6 +229,48 @@ def clean_cache():
             f.unlink(missing_ok=True)  # leftovers from interrupted downloads, or old songs
 
 
+# ---------------------------------------------------------------- open pages
+# Each open control panel / TV window pings every 20 s. Hidden tabs can be throttled to about one
+# timer a minute, so a page counts as open until it has been quiet for PAGE_TIMEOUT_S.
+PAGE_TIMEOUT_S = 150
+CLOSE_GRACE_S = 15      # after the last page closes; a reload says bye and pings again within this
+STARTUP_GRACE_S = 120   # time for the browser to open the first page
+_pages: dict[str, float] = {}
+_pages_lock = threading.Lock()
+
+
+def page_ping(page: str):
+    with _pages_lock:
+        _pages[page] = time.time()
+
+
+def page_bye(page: str):
+    with _pages_lock:
+        _pages.pop(page, None)
+
+
+def exit_when_closed(server):
+    """Stop the server once every karaoke page has been closed (or gone quiet)."""
+    started = time.time()
+    empty_since = None
+    while True:
+        time.sleep(3)
+        now = time.time()
+        with _pages_lock:
+            for page, seen in list(_pages.items()):
+                if now - seen > PAGE_TIMEOUT_S:
+                    del _pages[page]
+            open_pages = len(_pages)
+        if open_pages:
+            empty_since = None
+            continue
+        empty_since = empty_since or now
+        if now - empty_since >= CLOSE_GRACE_S and now - started >= STARTUP_GRACE_S:
+            print("No karaoke pages open any more; stopping the server.", flush=True)
+            threading.Thread(target=server.shutdown, daemon=True).start()
+            return
+
+
 # ---------------------------------------------------------------- HTTP
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -268,8 +313,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if urlparse(self.path).path == "/api/counter":
+        url = urlparse(self.path)
+        if url.path == "/api/counter":
             return self._json(200, bump_counter())
+        if url.path in ("/api/ping", "/api/bye"):
+            page = (parse_qs(url.query).get("page") or [""])[0][:64]
+            if page:
+                (page_ping if url.path == "/api/ping" else page_bye)(page)
+            self.send_response(204)
+            return self.end_headers()
         self.send_error(404)
 
     def _search(self, params):
@@ -342,6 +394,11 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="don't open the control panel")
     parser.add_argument(
+        "--exit-when-closed",
+        action="store_true",
+        help="stop the server by itself once all karaoke pages are closed (used by the desktop app)",
+    )
+    parser.add_argument(
         "--title",
         default=os.environ.get("KARAOKE_TITLE") or DEFAULT_TITLE,
         help=f'title shown on both screens (default: "{DEFAULT_TITLE}", or $KARAOKE_TITLE)',
@@ -360,6 +417,8 @@ def main():
     print(f"{TITLE} running at {url}  (Ctrl+C to stop)")
     if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    if args.exit_when_closed:
+        threading.Thread(target=exit_when_closed, args=(server,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

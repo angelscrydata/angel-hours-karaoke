@@ -13,6 +13,8 @@ const state = {
 const prep = {};
 let tv = { lastSeen: 0, unlocked: false, playing: false, time: 0, duration: 0, videoId: null };
 let tvWindow = null;
+// What's playing on the TV right now; mic.js reads this to mix the song into practice recordings.
+window.karaokeNow = () => ({ id: state.current?.id || null, playing: tv.playing, time: tv.time, lastSeen: tv.lastSeen, musicVol: state.musicVol });
 let lastResults = [];
 
 // ---------- persistence (per-browser convenience only) ----------
@@ -348,3 +350,14 @@ changed();
 showCounter(counter);
 loadCounter();
 send({ type: 'ping' });
+
+// Tell the server this page is open, so the desktop app's server can stop itself once every
+// karaoke window is closed. (A no-op for a server started with ./run.sh.)
+(() => {
+  const page = Math.random().toString(36).slice(2, 12);
+  const ping = () => fetch(`/api/ping?page=${page}`, { method: 'POST', keepalive: true }).catch(() => {});
+  ping();
+  setInterval(ping, 20000);
+  addEventListener('pageshow', ping);
+  addEventListener('pagehide', () => navigator.sendBeacon(`/api/bye?page=${page}`));
+})();

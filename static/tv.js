@@ -215,3 +215,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F'
 
 showIdle();
 send({ type: 'hello' });
+
+// Tell the server this page is open, so the desktop app's server can stop itself once every
+// karaoke window is closed. (A no-op for a server started with ./run.sh.)
+(() => {
+  const page = Math.random().toString(36).slice(2, 12);
+  const ping = () => fetch(`/api/ping?page=${page}`, { method: 'POST', keepalive: true }).catch(() => {});
+  ping();
+  setInterval(ping, 20000);
+  addEventListener('pageshow', ping);
+  addEventListener('pagehide', () => navigator.sendBeacon(`/api/bye?page=${page}`));
+})();

@@ -40,6 +40,8 @@ won't embed download automatically. No API keys, no accounts, no ads. Styled lik
 - ✦ **Play anything.** Big karaoke channels (Sing King, KaraFun, karaoke SESH, …) block YouTube's embedded player,
   so those songs download in 720p in the background as soon as you queue them.
 - ✦ **Your mic through the speakers**, with volume, reverb (cathedral) and echo echo echo.
+- ✦ **Practice recordings**: a little **● rec** button by the mic records you and the song, mixed the way
+  you hear them, so you can play it back or save it.
 - ✦ **A TV window** with "up next" cards between songs and a banner with the song title.
 - ✦ **A fake visitor counter** ("u r visitor #000012") that actually counts songs sung.
 - ✦ **Your own title**: it was made for Maren's 28th birthday, and you can rename it for yours.
@@ -84,7 +86,8 @@ already running, then opens the control panel. Add `--title "Jo's Karaoke Night"
 `--dest /Applications` to put it somewhere else. If you move this folder, run the script again.
 
 The first click may ask to let the app access your Documents folder (or wherever this folder lives): allow it.
-Because the server runs in the background, Ctrl+C won't stop it; quit it with `pkill -f server.py`.
+The server runs in the background and stops by itself about 15 seconds after you close every karaoke
+window (control panel and TV). To stop it right away, run `pkill -f server.py`.
 If it ever doesn't start, the details are in `~/Library/Logs/angel-hours-karaoke.log`.
 
 ## ✧ set up the party
@@ -97,6 +100,12 @@ If it ever doesn't start, the details are in `~/Library/Logs/angel-hours-karaoke
 4. Search, then hit **+ queue** or **play NOW**. Sing.
 
 Shortcuts on the control panel: **Space** plays/pauses, **N** skips.
+
+Practicing? With the mic on, hit the small **● rec** at the end of the level meter, sing, then hit **■ stop**.
+Each take shows up under the mic controls to play back, **save** (as an `.m4a` or `.wav` in your Downloads) or
+delete. A take has your voice with its effects plus the song, balanced by your *mic volume* and *music volume*
+sliders. If the song was streaming from YouTube, it's downloaded in the background and joins the take a few
+seconds in. Takes are gone when you close the page unless you save them.
 
 ## ✧ tips
 

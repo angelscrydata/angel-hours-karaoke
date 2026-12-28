@@ -73,7 +73,8 @@ if ! up; then
     alert "Couldn't start the karaoke Python in $REPO. If this is a fresh copy, run ./run.sh once in Terminal to finish setup. If you moved the folder, rerun launcher/make-app.sh."
     exit 1
   fi
-  args=(--no-browser --port "$PORT")
+  # --exit-when-closed: the server stops by itself once every karaoke window is closed.
+  args=(--no-browser --exit-when-closed --port "$PORT")
   [ -n "$TITLE" ] && args+=(--title "$TITLE")
   nohup "$PY" "$REPO/server.py" "${args[@]}" >"$LOG" 2>&1 &
   for _ in $(seq 1 60); do up && break; sleep 0.5; done

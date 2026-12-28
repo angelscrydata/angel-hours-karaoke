@@ -76,8 +76,16 @@
     input.connect(convolver).connect(wet).connect(master);   // reverb
     input.connect(delay); delay.connect(feedback).connect(delay); delay.connect(echo).connect(master); // echo
     master.connect(limiter).connect(ctx.destination);
+    // Practice recordings: the voice as heard plus (while recording) the song, through their own
+    // soft limiter so the two together can't clip.
+    const recDest = ctx.createMediaStreamDestination();
+    const recMix = ctx.createGain();
+    const recClip = ctx.createWaveShaper();
+    recClip.curve = softClipCurve();
+    limiter.connect(recMix);
+    recMix.connect(recClip).connect(recDest);
 
-    nodes = { input, wet, echo, feedback, analyser };
+    nodes = { input, wet, echo, feedback, analyser, recDest, recMix };
     applyLevels();
     await setOutput(prefs.output);
     await ctx.resume();
@@ -85,18 +93,15 @@
     await listDevices();
     const ms = Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000);
     const track = stream.getAudioTracks()[0];
-    const label = track?.label || 'microphone';
-    // A mic and speaker running at different sample rates make the browser convert between them,
-    // which adds delay. macOS Audio MIDI Setup can set both to the same rate (48 kHz is typical).
-    const micRate = track?.getSettings?.().sampleRate;
-    const rateNote = micRate && micRate !== ctx.sampleRate
-      ? ` Your mic runs at ${micRate / 1000} kHz but the speaker at ${ctx.sampleRate / 1000} kHz: set both to the same rate in Audio MIDI Setup to cut a bit more delay.`
-      : '';
-    $('micInfo').textContent = `Using ${label}${ms ? ` · ~${ms} ms output latency` : ''}. Use a wired speaker; Bluetooth, AirPlay and TV speakers add delay.${rateNote}`;
+    const label = (track?.label || 'microphone').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)/i, ''); // drop USB ids
+    $('micInfo').textContent = `${label}${ms ? ` · ~${ms} ms delay` : ''}`;
     $('micToggle').textContent = 'turn mic OFF';
+    $('recToggle').hidden = typeof MediaRecorder === 'undefined';
   }
 
   function stop() {
+    stopRecording();
+    $('recToggle').hidden = true;
     cancelAnimationFrame(meterRaf);
     stream?.getTracks().forEach((t) => t.stop());
     ctx?.close();
@@ -105,6 +110,170 @@
     $('micToggle').textContent = 'turn mic ON';
     $('micInfo').textContent = '';
   }
+
+  // ---------- practice recording: the mic after volume/reverb/echo (not the song) ----------
+  let recorder = null, recTimer = 0, takeCount = 0;
+  const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  // Saved takes must open in QuickTime/Music, so record AAC (.m4a) when the browser can; otherwise
+  // (Firefox, older browsers) record whatever it does and convert to .wav when the take ends.
+  const recMime = () => ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm']
+    .find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+  const isAac = (type) => /mp4/.test(type) && !/opus/.test(type);
+
+  async function toWav(blob) {
+    const buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer());
+    const n = buf.length, rate = buf.sampleRate;
+    const mono = new Float32Array(n);
+    for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).forEach((v, i) => { mono[i] += v / buf.numberOfChannels; });
+    const out = new DataView(new ArrayBuffer(44 + n * 2));
+    const str = (o, t) => [...t].forEach((ch, i) => out.setUint8(o + i, ch.charCodeAt(0)));
+    str(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+    str(36, 'data'); out.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, mono[i])) * 0x7fff, true);
+    return new Blob([out], { type: 'audio/wav' });
+  }
+
+  async function finishTake(blob, seconds, song, started, withSong) {
+    if (!blob.size) return;
+    if (!isAac(blob.type)) {
+      try { blob = await toWav(blob); } catch (e) { console.warn('could not convert take to wav', e); }
+    }
+    addTake(blob, seconds, song, started, withSong);
+  }
+
+  function startRecording() {
+    if (!nodes || recorder) return;
+    const mimeType = recMime();
+    const chunks = [];
+    const song = $('nowTitle').classList.contains('muted') ? '' : $('nowTitle').textContent.trim();
+    const started = Date.now();
+    recorder = new MediaRecorder(nodes.recDest.stream, mimeType ? { mimeType } : undefined);
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => finishTake(new Blob(chunks, { type: recorder?.mimeType || mimeType || 'audio/webm' }), (Date.now() - started) / 1000, song, started, backing.joined);
+    recorder.start(1000);
+    startBacking();
+    const btn = $('recToggle');
+    btn.classList.add('rec-on');
+    const tick = () => { btn.textContent = `■ stop ${fmtTime((Date.now() - started) / 1000)}`; };
+    tick(); recTimer = setInterval(tick, 500);
+  }
+
+  // ---------- the song in recordings ----------
+  // The TV's audio can't be captured (YouTube's player is off-limits to pages), so while recording,
+  // a silent copy of the song plays here from the downloaded file, kept in step with the TV, and is
+  // mixed into the recording only. A song that was streaming from YouTube is downloaded first; it
+  // joins the take once the download is done.
+  const backing = { el: null, src: null, gain: null, id: null, ready: false, checking: false, joined: false, timer: 0 };
+
+  function startBacking() {
+    backing.joined = false;
+    if (!window.karaokeNow || !nodes) return;
+    backing.el = new Audio();
+    backing.el.preload = 'auto';
+    backing.src = ctx.createMediaElementSource(backing.el); // from now on it only plays into the graph
+    backing.gain = ctx.createGain();
+    backing.src.connect(backing.gain).connect(nodes.recMix);
+    backing.id = null; backing.ready = false;
+    backing.timer = setInterval(syncBacking, 250);
+    syncBacking();
+  }
+
+  async function checkSong(id) {
+    if (backing.checking) return;
+    backing.checking = true;
+    try {
+      const p = await (await fetch(`/api/prepare?id=${encodeURIComponent(id)}&force=file`)).json();
+      if (backing.id === id && p.status === 'ready') {
+        backing.ready = true;
+        backing.el.src = `/media/${id}.mp4`;
+      }
+    } catch {}
+    setTimeout(() => { backing.checking = false; }, 2000); // ask again in 2 s while it downloads
+  }
+
+  function syncBacking() {
+    const el = backing.el;
+    if (!el) return;
+    const now = window.karaokeNow();
+    if (now.id !== backing.id) {           // new song (or none): start over
+      el.pause(); el.removeAttribute('src'); el.load();
+      backing.id = now.id; backing.ready = false; backing.checking = false;
+    }
+    if (!now.id) return;
+    if (!backing.ready) return void checkSong(now.id);
+    backing.gain.gain.value = (now.musicVol ?? 80) / 100; // same as the TV: the take keeps the mix u hear
+    const target = now.time + (now.playing ? (Date.now() - now.lastSeen) / 1000 : 0);
+    if (!now.playing) { if (!el.paused) el.pause(); return; }
+    if (el.readyState < 1) return;
+    if (Math.abs(el.currentTime - target) > 0.25) el.currentTime = target;
+    if (el.paused) el.play().then(() => { backing.joined = true; }).catch(() => {});
+  }
+
+  function stopBacking() {
+    clearInterval(backing.timer);
+    if (backing.el) { backing.el.pause(); backing.el.removeAttribute('src'); backing.el.load(); }
+    try { backing.src?.disconnect(); backing.gain?.disconnect(); } catch {}
+    backing.el = backing.src = backing.gain = null;
+  }
+
+  function stopRecording() {
+    if (!recorder) return;
+    stopBacking();
+    clearInterval(recTimer);
+    const r = recorder;
+    r.onstop = ((done) => () => { done(); recorder = null; })(r.onstop);
+    r.stop();
+    const btn = $('recToggle');
+    btn.classList.remove('rec-on');
+    btn.textContent = '● rec';
+  }
+
+  function addTake(blob, seconds, song, started, withSong) {
+    if (!blob.size) return;
+    const n = ++takeCount;
+    const url = URL.createObjectURL(blob);
+    const d = new Date(started), pad = (x) => String(x).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}`;
+    const ext = isAac(blob.type) ? 'm4a' : blob.type === 'audio/wav' ? 'wav' : 'webm';
+    const safe = (s) => s.replace(/[\\/:*?"<>|]+/g, '').slice(0, 60).trim();
+    const short = song.replace(/\s*[([][^)\]]*karaoke[^)\]]*[)\]]/gi, '').trim(); // drop "(Karaoke Version)"
+    const li = document.createElement('li');
+    li.className = 'take';
+    // a tiny ▶/■ toggle instead of the browser's big audio player; plays on the speaker picked above
+    const audio = new Audio(url);
+    if (prefs.output && audio.setSinkId) audio.setSinkId(prefs.output).catch(() => {});
+    const play = document.createElement('button');
+    play.type = 'button'; play.className = 'bevel small take-play'; play.textContent = '▶';
+    play.setAttribute('aria-label', `play take ${n}`);
+    const showState = () => { play.textContent = audio.paused ? '▶' : '■'; };
+    play.addEventListener('click', () => {
+      if (audio.paused) {
+        $('takes').querySelectorAll('.take').forEach((t) => t !== li && t._audio && !t._audio.paused && t._audio.pause());
+        audio.currentTime = audio.ended ? 0 : audio.currentTime;
+        audio.play();
+      } else { audio.pause(); audio.currentTime = 0; }
+    });
+    audio.addEventListener('play', showState); audio.addEventListener('pause', showState); audio.addEventListener('ended', showState);
+    li._audio = audio;
+    const label = document.createElement('span');
+    label.className = 'take-label';
+    label.textContent = `take ${n} · ${fmtTime(seconds)}${short ? ` · ${short}` : ''}${withSong ? '' : ' (voice only)'}`;
+    label.title = label.textContent;
+    const save = document.createElement('a');
+    save.href = url; save.className = 'linkbtn'; save.textContent = 'save';
+    save.download = `take ${n}${short ? ` - ${safe(short)}` : ''} - ${stamp}.${ext}`;
+    const del = document.createElement('button');
+    del.className = 'linkbtn'; del.textContent = '×'; del.type = 'button';
+    del.setAttribute('aria-label', `delete take ${n}`);
+    del.addEventListener('click', () => { audio.pause(); URL.revokeObjectURL(url); li.remove(); $('takesBox').hidden = !$('takes').children.length; });
+    li.append(play, label, save, del);
+    $('takes').prepend(li);
+    $('takesBox').hidden = false;
+  }
+
+  $('recToggle').addEventListener('click', () => (recorder ? stopRecording() : startRecording()));
 
   async function setOutput(id) {
     if (!ctx || typeof ctx.setSinkId !== 'function') return;

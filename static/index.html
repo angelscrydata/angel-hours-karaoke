@@ -86,7 +86,10 @@
           <h2 class="h-caps">mic check 1 2</h2>
           <button id="micToggle" class="bevel">turn mic ON</button>
         </div>
-        <p class="ascii-meter" aria-hidden="true"><span id="micMeterOn"></span><span id="micMeterOff">||||||||||||||||||||||||</span></p>
+        <div class="meter-row">
+          <p class="ascii-meter" aria-hidden="true"><span id="micMeterOn"></span><span id="micMeterOff">||||||||||||||||||||||||</span></p>
+          <button id="recToggle" class="bevel small" title="Record yourself + the song for practice" hidden>● rec</button>
+        </div>
         <label class="field">input
           <select id="micInput"><option value="">Default microphone</option></select>
         </label>
@@ -97,6 +100,10 @@
         <label class="slider">reverb (cathedral) <input id="micReverb" type="range" min="0" max="100" value="30"></label>
         <label class="slider">echo echo echo <input id="micEcho" type="range" min="0" max="100" value="10"></label>
         <p id="micInfo" class="note"></p>
+        <div id="takesBox" class="takes-box" hidden>
+          <p class="note">ur voice + the song · save the good ones b4 u close this</p>
+          <ol id="takes" class="takes"></ol>
+        </div>
       </section>
     </aside>
   </main>

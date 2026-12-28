@@ -129,9 +129,25 @@ input[type=range] { accent-color: var(--accent); width: 100%; display: block; }
 
 /* ---------- mic ---------- */
 .ascii-meter { margin: 0; font: 15px var(--mono); white-space: nowrap; overflow: hidden; }
+.meter-row { display: flex; align-items: center; gap: 10px; }
+.meter-row .ascii-meter { flex: 1 1 auto; min-width: 0; }
+.meter-row .bevel { flex: none; }
 #micMeterOn { color: var(--ok); }
 #micMeterOn.hot { color: #c0261b; }
 #micMeterOff { color: #b9b0d8; }
+#recToggle.rec-on { color: #c0261b; border-style: inset; }
+@keyframes rec-blink { 50% { opacity: .45; } }
+#recToggle.rec-on { animation: rec-blink 1.2s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { #recToggle.rec-on { animation: none; } }
+.takes-box { margin-top: 10px; border-top: 1px dashed var(--ridge); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.takes-box[hidden] { display: none; }
+.takes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.takes-box .note { font-size: 12px; color: var(--ink-soft); }
+.take { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.take-play { width: 30px; padding: 2px 0; flex: none; }
+.take-label { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.take .linkbtn { flex: none; font-size: 14px; }
+#micInfo { white-space: pre-line; }
 
 .footer { text-align: center; font-size: 14px; font-style: italic; }
 
