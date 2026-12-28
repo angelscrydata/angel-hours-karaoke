@@ -1,10 +1,11 @@
-// Microphone passthrough: mic -> volume -> (dry + reverb + echo) -> soft clipper -> speakers.
+// Microphone passthrough: mic -> volume -> [old timey filter] -> (dry + reverb + echo) -> soft clipper -> speakers.
 // Runs in the control panel window. Uses the Web Audio API with low-latency settings.
 (() => {
   const $ = (id) => document.getElementById(id);
   const KEY = 'karaoke-mic-v1';
-  const prefs = { input: '', output: '', vol: 100, reverb: 30, echo: 10 };
+  const prefs = { input: '', output: '', vol: 100, reverb: 30, echo: 10, oldTimey: 0 };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+  if (typeof prefs.oldTimey === 'boolean') prefs.oldTimey = prefs.oldTimey ? 100 : 0; // was an on/off button
   const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch {} };
 
   let ctx = null, stream = null, nodes = null, meterRaf = 0;
@@ -31,6 +32,36 @@
     nodes.wet.gain.setTargetAtTime((prefs.reverb / 100) * 0.9, t, 0.05);
     nodes.echo.gain.setTargetAtTime((prefs.echo / 100) * 0.6, t, 0.05);
     nodes.feedback.gain.setTargetAtTime((prefs.echo / 100) * 0.45, t, 0.05);
+  }
+
+  // Old timey mic: a 1930s radio voice. Narrow band (no lows, no highs), a nasal bump around 1.7 kHz,
+  // valve-ish saturation and a faint record crackle. Both paths always run; the slider crossfades them.
+  function gritCurve(n = 2048, k = 2) {
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(k * x) / Math.tanh(k); }
+    return curve;
+  }
+  function crackleBuffer(ctx, seconds = 6) {
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.12;          // hiss
+    for (let i = 0; i < len; i++) {                                                // pops
+      if (Math.random() < 0.0006) {
+        const amp = (0.3 + Math.random() * 0.7) * (Math.random() < 0.5 ? -1 : 1);
+        for (let j = 0; j < 40 && i + j < len; j++) d[i + j] += amp * Math.exp(-j / 6);
+      }
+    }
+    return buf;
+  }
+  function applyOldTimey() {
+    if (!nodes) return;
+    const t = ctx.currentTime, a = prefs.oldTimey / 100;
+    // A straight blend: the two paths are the same voice, so an equal-power fade would add up too loud
+    // halfway. The old path sits after its saturator at 0.7, about as loud as the clean voice.
+    nodes.clean.gain.setTargetAtTime(1 - a, t, 0.03);
+    nodes.old.gain.setTargetAtTime(a * 0.7, t, 0.03);
+    nodes.crackle.gain.setTargetAtTime(a * 0.05, t, 0.03);
   }
 
   // Soft clipper used as the limiter: untouched below 0.7, rounds off peaks above it, never past 1.0.
@@ -70,11 +101,39 @@
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
 
+    // voice = the mic, clean or old timey (crossfaded), feeding the effects
+    const voice = ctx.createGain();
+    const clean = ctx.createGain();
+    const old = ctx.createGain();
+    old.gain.value = 0;
+    const biquad = (type, frequency, Q, gain = 0) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type; f.frequency.value = frequency; f.Q.value = Q; f.gain.value = gain;
+      return f;
+    };
+    const grit = ctx.createWaveShaper();
+    grit.curve = gritCurve();
+    // Make up the narrow band's lost level BEFORE the saturator: loud notes then round off at its
+    // ceiling instead of overshooting into the limiter and crunching.
+    const drive = ctx.createGain();
+    drive.gain.value = 1.6;
+    grit.oversample = '2x';
+    const crackleSrc = ctx.createBufferSource();
+    crackleSrc.buffer = crackleBuffer(ctx);
+    crackleSrc.loop = true;
+    const crackle = ctx.createGain();
+    crackle.gain.value = 0;
+
     src.connect(input);
     input.connect(analyser);
-    input.connect(master);                                   // dry
-    input.connect(convolver).connect(wet).connect(master);   // reverb
-    input.connect(delay); delay.connect(feedback).connect(delay); delay.connect(echo).connect(master); // echo
+    input.connect(clean).connect(voice);
+    input.connect(biquad('highpass', 450, 0.7)).connect(biquad('lowpass', 3200, 0.7))
+      .connect(biquad('peaking', 1700, 1, 5)).connect(drive).connect(grit).connect(old).connect(voice);
+    crackleSrc.connect(biquad('highpass', 800, 0.7)).connect(crackle).connect(master);
+    crackleSrc.start();
+    voice.connect(master);                                   // dry
+    voice.connect(convolver).connect(wet).connect(master);   // reverb
+    voice.connect(delay); delay.connect(feedback).connect(delay); delay.connect(echo).connect(master); // echo
     master.connect(limiter).connect(ctx.destination);
     // Practice recordings: the voice as heard plus (while recording) the song, through their own
     // soft limiter so the two together can't clip.
@@ -85,8 +144,9 @@
     limiter.connect(recMix);
     recMix.connect(recClip).connect(recDest);
 
-    nodes = { input, wet, echo, feedback, analyser, recDest, recMix };
+    nodes = { input, wet, echo, feedback, analyser, recDest, recMix, clean, old, crackle };
     applyLevels();
+    applyOldTimey();
     await setOutput(prefs.output);
     await ctx.resume();
     meter();
@@ -272,6 +332,9 @@
     $('takes').prepend(li);
     $('takesBox').hidden = false;
   }
+
+  $('oldTimey').value = prefs.oldTimey;
+  $('oldTimey').addEventListener('input', (e) => { prefs.oldTimey = +e.target.value; savePrefs(); applyOldTimey(); });
 
   $('recToggle').addEventListener('click', () => (recorder ? stopRecording() : startRecording()));
 

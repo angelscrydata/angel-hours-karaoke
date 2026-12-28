@@ -40,6 +40,7 @@ won't embed download automatically. No API keys, no accounts, no ads. Styled lik
 - ✦ **Play anything.** Big karaoke channels (Sing King, KaraFun, karaoke SESH, …) block YouTube's embedded player,
   so those songs download in 720p in the background as soon as you queue them.
 - ✦ **Your mic through the speakers**, with volume, reverb (cathedral) and echo echo echo.
+- ✦ **Old timey mic**: a slider that turns your voice into a crackly 1930s radio crooner, a little or all the way.
 - ✦ **Practice recordings**: a little **● rec** button by the mic records you and the song, mixed the way
   you hear them, so you can play it back or save it.
 - ✦ **A TV window** with "up next" cards between songs and a banner with the song title.
