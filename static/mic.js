@@ -61,7 +61,7 @@
     // halfway. The old path sits after its saturator at 0.7, about as loud as the clean voice.
     nodes.clean.gain.setTargetAtTime(1 - a, t, 0.03);
     nodes.old.gain.setTargetAtTime(a * 0.7, t, 0.03);
-    nodes.crackle.gain.setTargetAtTime(a * 0.05, t, 0.03);
+    nodes.crackle.gain.setTargetAtTime(a * 0.005, t, 0.03); // barely there: a hint of record, not a fire
   }
 
   // Soft clipper used as the limiter: untouched below 0.7, rounds off peaks above it, never past 1.0.
